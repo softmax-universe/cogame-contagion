@@ -130,7 +130,7 @@ proc cleanText*(text: string, limit: int): string =
   result = result.runeSubStr(0, limit - 1) & "…"
 
 proc parseReplyJson*(reply: string): JsonNode =
-  ## Parses a raw JSON object or a single standard outer Markdown JSON fence.
+  ## Accept a raw object, an outer JSON fence, or prose followed by one object line.
   var body = reply.strip()
   if body.startsWith("```"):
     let nl = body.find('\n')
@@ -141,6 +141,15 @@ proc parseReplyJson*(reply: string): JsonNode =
       raise newException(ContagionError,
         "unsupported markdown code fence language: " & fenceLang)
     body = body[nl + 1 ..< body.len - 3].strip()
+  elif not body.startsWith("{"):
+    let nl = body.rfind('\n')
+    if nl >= 0:
+      let prefix = body[0 ..< nl]
+      let lastLine = body[nl + 1 .. ^1].strip()
+      # An earlier object, array, partial action or fence makes extraction ambiguous.
+      if lastLine.startsWith("{") and prefix.find({'{', '}', '[', ']'}) < 0 and
+          not prefix.contains("```"):
+        body = lastLine
   if body.len == 0:
     raise newException(ContagionError, "empty action reply")
   try:
