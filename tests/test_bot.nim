@@ -157,6 +157,23 @@ suite "reply parsing":
       discard parseDecision(sim, 0,
         parseJson("""{"lockdown": 2.6, "testing": 2}"""))
 
+  test "one complete final-line action after plain reasoning reaches native legality":
+    let state = initSim(fixtureConfig(seed = 721139))
+    let action = """{"lockdown":0,"testing":2,"borders":{"Saltmarch":0,"Kestrel Flats":0,"Ash Hollow":0},"aid":[{"to":"Kestrel Flats","amount":150}]}"""
+    let text = "I compared the regions.\n\nAid the hotspot.\r\n  " & action & "\n"
+    let decision = parseDecision(state, 0, parseReplyJson(text))
+    check decision.aid.len == 1
+    check decision.aid[0].amount == 150
+    check decision.testing == 2
+    for invalid in [action & "\n" & action, "First " & action & "\n" & action,
+                    "First {\n" & action, "[\n" & action, "```json\n" & action,
+                    "Reasoning\n" & action & " " & action, "Reasoning\n" & action & "\nMore",
+                    "Reasoning\n{\"lockdown\":0,\"testing\":2"]:
+      expect ContagionError:
+        discard parseReplyJson(invalid)
+    expect ContagionError:
+      discard parseDecision(state, 0, parseReplyJson("Reasoning\n{\"lockdown\":5,\"testing\":2}"))
+
   test "reply JSON parser accepts raw JSON and standard outer markdown fence":
     let raw = parseReplyJson("""{"lockdown": 1, "testing": 2}""")
     check raw["lockdown"].getInt() == 1
