@@ -130,16 +130,27 @@ proc cleanText*(text: string, limit: int): string =
   result = result.runeSubStr(0, limit - 1) & "…"
 
 proc parseReplyJson*(reply: string): JsonNode =
-  ## Accept a raw object, an outer JSON fence, or prose followed by one object line.
+  ## Accept a bare or fenced order, or prose followed by a single object line.
   var body = reply.strip()
   if body.startsWith("```"):
     let nl = body.find('\n')
-    if nl < 0 or not body.endsWith("```"):
+    if nl < 0:
       raise newException(ContagionError, "unterminated markdown code fence")
     let fenceLang = body[3 ..< nl].strip().toLowerAscii()
     if fenceLang.len > 0 and fenceLang != "json":
       raise newException(ContagionError,
         "unsupported markdown code fence language: " & fenceLang)
+    if not body.endsWith("```"):
+      # Trailing commentary must follow a closed fence on its own line.
+      let close = body.find("\n```", nl)
+      if close < 0:
+        raise newException(ContagionError, "unterminated markdown code fence")
+      let tail = body[close + 4 .. ^1]
+      let eol = tail.find('\n')
+      if eol < 0 or tail[0 ..< eol].strip().len > 0 or
+          tail.find({'{', '}', '[', ']'}) >= 0 or tail.contains("```"):
+        raise newException(ContagionError, "ambiguous text after fenced action")
+      body = body[0 ..< close + 4]
     body = body[nl + 1 ..< body.len - 3].strip()
   elif not body.startsWith("{"):
     let nl = body.rfind('\n')

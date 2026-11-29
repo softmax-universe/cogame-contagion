@@ -188,6 +188,21 @@ suite "reply parsing":
     expect ContagionError:
       discard parseReplyJson("```python\n{\"lockdown\": 1, \"testing\": 2}\n```")
 
+  test "closed fenced orders allow trailing prose and still require one legal action":
+    let state = probe()
+    let order = """{"lockdown":1,"testing":2,"notes":"a literal ``` in a string"}"""
+    let fence = "```json\r\n" & order & "\r\n```"
+    let parsed = parseDecision(state, 0, parseReplyJson(fence & "  \r\nReasons:\n- keep testing"))
+    check parsed.lockdown == 1 and parsed.testing == 2
+    for reply in [fence & "\n" & order, fence & "\n" & fence, fence & "\nAlternative: {",
+                  fence & "\n[", fence & "same-line prose", "```json\n" & order & "\nReasons",
+                  "```json\n{bad}\n```\nReasons", "```json\n" & order & order & "\n```\nReasons",
+                  "```json\n[1,2]\n```\nReasons"]:
+      expect ContagionError:
+        discard parseReplyJson(reply)
+    expect ContagionError:
+      discard parseDecision(state, 0, parseReplyJson("```json\n{\"lockdown\":5,\"testing\":2}\n```\nReasons"))
+
   test "out of range and unparseable dials are hard-invalid":
     let sim = probe()
     expect ContagionError:
